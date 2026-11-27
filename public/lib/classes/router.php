@@ -46,6 +46,7 @@ use Psr\Http\Message\{
 use Slim\App;
 use Slim\Exception\{
     HttpForbiddenException,
+    HttpMethodNotAllowedException,
     HttpNotFoundException,
 };
 use Slim\Interfaces\RouteGroupInterface;
@@ -228,8 +229,7 @@ class router {
             logErrorDetails: false,
         );
 
-        // Set a custom error handler for the HttpNotFoundException and HttpForbiddenException.
-        // We route these to a custom error handler to ensure that the error is displayed with a feedback form.
+        // Use Moodle's error handler for routing failures and response-aware exceptions.
         $errorhandler = new router\error_handler(
             $this->app->getCallableResolver(),
             $this->app->getResponseFactory(),
@@ -240,6 +240,7 @@ class router {
                 response_aware_exception::class,
                 HttpNotFoundException::class,
                 HttpForbiddenException::class,
+                HttpMethodNotAllowedException::class,
             ],
             $errorhandler,
             true,
@@ -339,13 +340,27 @@ class router {
         global $CFG;
 
         // Note: Slim uses a file cache and is not compatible with MUC.
-        $this->app->getRouteCollector()->setCacheFile(
-            sprintf(
-                "%s/routes.%s.cache",
-                $CFG->cachedir,
-                sha1($this->basepath),
-            ),
+        $cachefile = sprintf(
+            "%s/routes.%s.cache",
+            $CFG->cachedir,
+            sha1($this->basepath),
         );
+
+        if (file_exists($cachefile)) {
+            $this->app->getRouteCollector()->setCacheFile($cachefile);
+            return;
+        }
+
+        // FastRoute writes the cache file in place, so a parallel request can read it half written and fail.
+        // Have it write a file of our own, and move that into place at the end of the request.
+        // A plain shutdown function is used because routes like the ESM one stop after config.
+        $tempfile = $cachefile . '.' . uniqid(more_entropy: true) . '.tmp';
+        $this->app->getRouteCollector()->setCacheFile($tempfile);
+        register_shutdown_function(function () use ($tempfile, $cachefile): void {
+            if (file_exists($tempfile) && !@rename($tempfile, $cachefile)) {
+                @unlink($tempfile);
+            }
+        });
     }
 
     /**
