@@ -37758,10 +37758,14 @@ table .sticky-column {
 .table-responsive .table {
   margin-bottom: 0;
 }
-.table-responsive .table .visually-hidden,
-.table-responsive .table .accesshide {
+.table-responsive .table .visually-hidden:not(caption),
+.table-responsive .table .accesshide:not(caption) {
   position: relative !important; /* stylelint-disable-line declaration-no-important */
   display: block;
+}
+.table-responsive .table caption.visually-hidden,
+.table-responsive .table caption.accesshide {
+  margin-top: 0 !important; /* stylelint-disable-line declaration-no-important */
 }
 
 /**
@@ -38958,6 +38962,10 @@ body {
 
 .hasstickyfooter .stickyfooter {
   bottom: 0;
+}
+
+html:has(> body.hasstickyfooter) {
+  scroll-padding-bottom: calc(max(80px, 1rem * 3) + 0.5rem);
 }
 
 /* Standard components fixes for sticky footer. */
@@ -40982,6 +40990,8 @@ div.editor_atto_toolbar button .icon {
 .courseindex .courseindex-item.dimmed .courseindex-chevron {
   color: #6a737b;
 }
+.courseindex .courseindex-item.dimmed.pageitem .courseindex-link,
+.courseindex .courseindex-item.dimmed.pageitem .courseindex-chevron,
 .courseindex .courseindex-item.dimmed .pageitem .courseindex-link,
 .courseindex .courseindex-item.dimmed .pageitem .courseindex-chevron {
   color: #fff;
