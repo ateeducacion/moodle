@@ -187,6 +187,23 @@ describe('@moodle/lms/core/fetch', () => {
             expect(req.headers.get('Accept')).toBe('application/json');
         });
 
+        it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'post'])('sends the session key for %s requests', async(method) => {
+            await Fetch.request('mod_example', 'change', {
+                method,
+                headers: {'x-moodle-sesskey': 'outdated'},
+            });
+
+            const req = mockFetch.mock.calls[0][0];
+            expect(req.headers.get('X-Moodle-Sesskey')).toBe('test-sesskey');
+        });
+
+        it.each(['GET', 'HEAD'])('does not send the session key for %s requests', async(method) => {
+            await Fetch.request('mod_example', 'read', {method});
+
+            const req = mockFetch.mock.calls[0][0];
+            expect(req.headers.has('X-Moodle-Sesskey')).toBe(false);
+        });
+
         it('includes cachekey in URL when > 1', async() => {
             await Fetch.request('mod_example', 'get_items', {cachekey: 42});
 
@@ -221,6 +238,36 @@ describe('@moodle/lms/core/fetch', () => {
             mockFetch.mockResolvedValue(errorResponse(404, 'Not Found'));
 
             await expect(Fetch.request('mod_example', 'missing')).rejects.toMatchObject({status: 404, statusText: 'Not Found'});
+        });
+
+        it.each([
+            [400, 'Bad Request'],
+            [403, 'Forbidden'],
+            [422, 'Unprocessable Entity'],
+            [500, 'Internal Server Error'],
+        ])('rejects with a readable %i response', async(status, statusText) => {
+            const problem = {type: 'about:blank', title: statusText, status, errors: {name: ['Required']}};
+            mockFetch.mockResolvedValue(new MockResponse(JSON.stringify(problem), {
+                status,
+                statusText: '',
+                headers: {'Content-Type': 'application/problem+json'},
+            }));
+
+            const error = await Fetch.request('mod_example', 'save', {method: 'POST', body: {}}).catch((e) => e);
+
+            expect(error).toBeInstanceOf(MockResponse);
+            expect(error.status).toBe(status);
+            expect(await error.json()).toEqual(problem);
+        });
+
+        it('rejects with the underlying error on a network failure', async() => {
+            const networkError = new TypeError('Failed to fetch');
+            mockFetch.mockRejectedValue(networkError);
+
+            const error = await Fetch.request('mod_example', 'get_items').catch((e) => e);
+
+            expect(error).toBe(networkError);
+            expect(error).not.toBeInstanceOf(MockResponse);
         });
 
         it('registers and completes a Pending operation', async() => {
@@ -512,6 +559,7 @@ describe('@moodle/lms/core/fetch', () => {
             expect(batchRequest.method).toBe('POST');
             expect(batchRequest.url).toBe('https://example.com/$batch');
             expect(batchRequest.headers.get('Content-Type')).toMatch(/^multipart\/mixed;boundary=/);
+            expect(batchRequest.body).toMatch(/POST .*\/mod_example\/create\r\n(?:.*\r\n)*x-moodle-sesskey: test-sesskey\r\n/i);
 
             const firstResponse = await first;
             expect(await firstResponse.json()).toEqual({items: []});

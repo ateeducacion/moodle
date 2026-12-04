@@ -17,6 +17,7 @@
 namespace core\router\middleware;
 
 use core\api\token_manager;
+use core\exception\access_denied_exception;
 use core\exception\insufficient_scope_exception;
 use core\router\exception\oauth_server_exception;
 use core\router\route;
@@ -31,7 +32,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * @package    core
  * @copyright  Andrew Lyons <andrew@nicols.co.uk>
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class moodle_api_authentication_middleware extends moodle_authentication_middleware {
     /** @var \League\OAuth2\Server\ResourceServer The OAuth2 Resource Server instance. */
@@ -58,6 +59,8 @@ class moodle_api_authentication_middleware extends moodle_authentication_middlew
 
     #[\Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface {
+        global $CFG;
+
         // Get the Moodle Route from the request. We need this to determine if login is required for this page.
         $moodleroute = $request->getAttribute(route::class);
         if ($moodleroute) {
@@ -92,6 +95,14 @@ class moodle_api_authentication_middleware extends moodle_authentication_middlew
             if ($authenticatedrequest) {
                 // We have an authenticated request.
                 $request = $authenticatedrequest;
+
+                // Handlers rely on a null value meaning that the request was not authenticated with a scoped credential
+                // (for example a cookie session), so a scoped credential must always supply its granted scopes.
+                if ($request->getAttribute(scopeset::GRANTED_SCOPES) === null) {
+                    throw new \core\exception\coding_exception(
+                        'A request authenticated with an API key or OAuth2 must have its granted scopes set.',
+                    );
+                }
             } else if ($moodleroute->cookies !== false) {
                 // No authenticated request, but cookies are supported.
                 \core\session\manager::set_cookies_supported(true);
@@ -100,6 +111,7 @@ class moodle_api_authentication_middleware extends moodle_authentication_middlew
                 }
             }
 
+            $sessionauthenticated = isloggedin();
             $requirements = $moodleroute->get_require_login();
             if ($requirements) {
                 $courseattributename = $requirements->get_course_attribute_name();
@@ -115,6 +127,22 @@ class moodle_api_authentication_middleware extends moodle_authentication_middlew
                         $courseorid,
                         $requirements->should_autologin_guest(),
                     );
+                }
+            }
+
+            if (
+                !$authenticatedrequest
+                && $moodleroute->cookies
+                && (
+                    $sessionauthenticated
+                    || !empty($request->getCookieParams()['MoodleSession' . ($CFG->sessioncookie ?? '')])
+                )
+                && in_array(strtoupper($request->getMethod()), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+            ) {
+                $sesskey = sesskey();
+                $submittedkey = $request->getHeaderLine('X-Moodle-Sesskey');
+                if (!$sesskey || $submittedkey === '' || !hash_equals($sesskey, $submittedkey)) {
+                    throw new access_denied_exception('invalidsesskey');
                 }
             }
         }

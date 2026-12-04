@@ -232,6 +232,20 @@ final class password_test extends \advanced_testcase {
         $service->hash($password);
     }
 
+    public function test_hash_exceeding_length_uses_error_code(): void {
+        $service = $this->get_service();
+
+        $password = str_repeat('a', MAX_PASSWORD_CHARACTERS + 1);
+
+        try {
+            $service->hash($password);
+            $this->fail('Expected moodle_exception was not thrown');
+        } catch (moodle_exception $e) {
+            $this->assertEquals('passwordexceeded', $e->errorcode);
+            $this->assertEquals('error', $e->module);
+        }
+    }
+
     public function test_hash_verifiable_with_crypt(): void {
         $service = $this->get_service();
 
@@ -459,6 +473,23 @@ final class password_test extends \advanced_testcase {
         $this->assertTrue($service->validate($user, $password));
     }
 
+    public function test_update_with_pepper_at_max_length(): void {
+        global $CFG;
+        $this->resetAfterTest();
+
+        $CFG->passwordpeppers = [
+            1 => '#GV]NLie|x$H9[$rW%94bXZvJHa%z',
+        ];
+        $service = $this->get_service();
+        $password = str_repeat('a', MAX_PASSWORD_CHARACTERS);
+        $user = $this->getDataGenerator()->create_user(['auth' => 'manual']);
+
+        // The pepper must not count towards the maximum password length.
+        $service->update($user, $password);
+
+        $this->assertTrue($service->validate($user, $password));
+    }
+
     public function test_update_fires_event(): void {
         $this->resetAfterTest();
 
@@ -559,6 +590,27 @@ final class password_test extends \advanced_testcase {
 
         $this->assertEquals(AUTH_PASSWORD_NOT_CACHED, $user->password);
         $this->assertEquals(AUTH_PASSWORD_NOT_CACHED, $DB->get_field('user', 'password', ['id' => $user->id]));
+    }
+
+    public function test_update_prevents_local_passwords_without_password_field(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $service = $this->get_service();
+        // The 'db' auth prevents local passwords.
+        $user = $this->getDataGenerator()->create_user(['auth' => 'db']);
+        // Signup code removes the password field before the user is created.
+        unset($user->password);
+
+        $sink = $this->redirectEvents();
+        $service->update($user, 'anypassword');
+        $events = $sink->get_events();
+        $sink->close();
+
+        $this->assertEquals(AUTH_PASSWORD_NOT_CACHED, $user->password);
+        $this->assertEquals(AUTH_PASSWORD_NOT_CACHED, $DB->get_field('user', 'password', ['id' => $user->id]));
+        $pwevents = array_filter($events, fn($e) => $e instanceof \core\event\user_password_updated);
+        $this->assertCount(1, $pwevents);
     }
 
     public function test_update_no_event_when_already_not_cached(): void {

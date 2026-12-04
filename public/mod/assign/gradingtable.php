@@ -66,6 +66,8 @@ class assign_grading_table extends table_sql implements renderable {
     private $scale = null;
     /** @var bool true if the user has this capability. Otherwise false. */
     private $hasviewblind;
+    /** @var bool Whether advanced grading is being used */
+    private $advancedgrading = false;
 
     /**
      * overridden constructor keeps a reference to the assignment class that is displaying this table
@@ -583,6 +585,9 @@ class assign_grading_table extends table_sql implements renderable {
                                               $this->assignment->get_instance()->id,
                                               $users);
 
+        // Check if advanced grading is configured.
+        $this->advancedgrading = $this->assignment->is_using_advanced_grading();
+
         if (!empty($CFG->enableoutcomes) && !empty($this->gradinginfo->outcomes)) {
             $columns[] = 'outcomes';
             $headers[] = get_string('outcomes', 'grades');
@@ -1029,7 +1034,7 @@ class assign_grading_table extends table_sql implements renderable {
      * @return string
      */
     public function col_select(stdClass $row) {
-        $selectcol = '<label class="accesshide" for="selectuser_' . $row->userid . '">';
+        $selectcol = '<label class="visually-hidden" for="selectuser_' . $row->userid . '">';
         $selectcol .= get_string('selectuser', 'assign', $this->assignment->fullname($row));
         $selectcol .= '</label>';
         $selectcol .= '<input type="checkbox"
@@ -1102,6 +1107,7 @@ class assign_grading_table extends table_sql implements renderable {
         $gradingrestricted = $this->assignment->grading_restricted($row->gradeid, $row->userid);
         $editable = (
             $this->quickgrading &&
+            !$this->advancedgrading &&
             !$gradingdisabled &&
             !$gradinglocked &&
             !$gradingrestricted
@@ -1191,6 +1197,7 @@ class assign_grading_table extends table_sql implements renderable {
 
                     $editable = (
                         $this->quickgrading &&
+                        !$this->advancedgrading &&
                         !$gradingdisabled &&
                         !$gradinglocked &&
                         $isallocatedmarker

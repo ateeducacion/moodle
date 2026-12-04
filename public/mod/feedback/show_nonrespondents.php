@@ -276,7 +276,7 @@ if (empty($students)) {
                 'classes' => 'me-1',
                 'value' => $student->id,
                 'label' => get_string('includeuserinrecipientslist', 'mod_feedback', fullname($student)),
-                'labelclasses' => 'accesshide',
+                'labelclasses' => 'visually-hidden',
             ]);
             $data[] = $OUTPUT->render($checkbox);
         }
@@ -303,6 +303,7 @@ if (empty($students)) {
         echo '<input type="text" id="feedback_subject" size="50" maxlength="255" name="subject" value="' .
         s($subject) . '" class="form-control"/>';
         echo '</div>';
+        echo html_writer::tag('label', get_string('message'), ['for' => 'edit-message']);
         echo $OUTPUT->print_textarea('message', 'edit-message', $message, 15, 25);
         print_string('formathtml');
         echo '<input type="hidden" name="format" value="'.FORMAT_HTML.'" />';

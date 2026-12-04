@@ -19,7 +19,9 @@ namespace core\router\schema\parameters;
 use core\exception\invalid_parameter_exception;
 use core\param;
 use core\router\schema\parameter;
+use core\router\schema\specification;
 use Psr\Http\Message\ServerRequestInterface;
+use stdClass;
 
 /**
  * A Header Object.
