@@ -50,9 +50,11 @@ final class ConsoleDefinitionInformationPrinter extends ConsoleDefinitionPrinter
      * @param Definition[] $definitions
      */
     public function printDefinitions(Suite $suite, $definitions) {
+        static $printed = [];
+
         $template = <<<TPL
 <div class="step"><div class="stepdescription">{description}</div>
-<div class="stepcontent"><span class="steptype">{type}</span><span class="stepregex">{regex}</span></div>
+<div class="stepcontent"><span class="steptype">{type}</span> <span class="stepregex">{regex}</span></div>
 <div class="stepapipath">{apipath}</div>
 </div>
 TPL;
@@ -77,25 +79,32 @@ TPL;
                 continue;
             }
 
-            $description = $definition->getDescription();
+            $description = strtr($definition->getDescription(), ["\n" => ' ']);
 
-            // Removing beginning and end.
-            $pattern = substr($pattern, 2, strlen($pattern) - 4);
+            // If they exist, remove the regex delimiters, anchors and flags.
+            $pattern = preg_replace('/^\/\^?/', '', $pattern);
+            $pattern = preg_replace('/\$?\/[a-z]*$/i', '', $pattern);
 
             // Replacing inline regex for expected info string.
             $pattern = preg_replace_callback(
                 '/"\(\?P<([^>]*)>(.*?)"( |$)/',
                 function ($matches) {
-                    return '"' . strtoupper($matches[1]) . '" ';
+                    return '"' . strtoupper($matches[1]) . '"' . $matches[3];
                 },
                 $pattern
             );
 
+            $uniquekey = $definition->getPath() . '~' . $pattern;
+            if (isset($printed[$uniquekey])) {
+                continue;
+            }
+
+            $printed[$uniquekey] = true;
             $definitiontoprint[] = strtr($template, [
-                '{regex}'       => $pattern,
-                '{type}'        => str_pad($definition->getType(), 5, ' ', STR_PAD_LEFT),
-                '{description}' => $description ? $description : '',
-                '{apipath}'     => $definition->getPath()
+                '{regex}'       => htmlspecialchars($pattern, ENT_NOQUOTES),
+                '{type}'        => $definition->getType(),
+                '{description}' => $description ? htmlspecialchars($description, ENT_NOQUOTES) : '',
+                '{apipath}'     => $definition->getPath(),
             ]);
 
             $this->write(implode("\n", $definitiontoprint));
